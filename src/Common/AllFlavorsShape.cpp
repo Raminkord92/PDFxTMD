@@ -76,7 +76,9 @@ void DefaultAllFlavorShape::initPidLookup()
     {
         _lookup[i + 6] = findPidInPids(i, _pids);
     }
-    _lookup[0 + 6] = findPidInPids(21, _pids);  // Gluon (21) mapped to index 6
+    const int gluon = findPidInPids(21, _pids);
+    if (gluon >= 0)
+        _lookup[6] = gluon; // Otherwise retain the nonstandard PID 0 if present.
     _lookup[13 + 6] = findPidInPids(22, _pids); // Photon (22) mapped to index 19
 }
 

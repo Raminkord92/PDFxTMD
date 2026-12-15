@@ -192,33 +192,18 @@ CDExtrapolator CDExtrapolatoraType(const std::string &type)
 ////// end extrapolator type
 ITMD GenericTMDFactory::mkTMD(const std::string &pdfSetName, int setMember)
 {
-    auto infoPathPair = StandardInfoFilePath(pdfSetName);
-    if (infoPathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("Unable to find info file of PDF set " + pdfSetName);
-    }
-    std::string format{};
-    std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> standardInfoPair = YamlStandardPDFInfoReader(*infoPathPair.first);
-    if (standardInfoPair.second == ErrorType::None)
-    {
-        if (standardInfoPair.first.has_value())
-        {
-            YamlStandardTMDInfo stdInfo = *standardInfoPair.first;
-            format = stdInfo.Format;
-        }
-    }
+    return fromMetadata(detail::PDFMetadata(pdfSetName), setMember);
+}
+
+ITMD GenericTMDFactory::fromMetadata(const detail::PDFMetadata &metadata, int setMember)
+{
+    const auto &format = metadata.standard.Format;
     if (format != "allflavorUpdf" && format != "lhagrid_tmd1")
     {
         throw NotSupportError("Format " + format + " is currently not supported");
     }
     TReader readerType;
-    auto [impelmentationInfo, error] = YamlImpelemntationInfoReader(*infoPathPair.first);
-    if (error != ErrorType::None || !impelmentationInfo.has_value())
-    {
-        throw InvalidFormatException("Unable to read implementation information from " +
-                                     *infoPathPair.first);
-    }
-    const auto &implementationInfo = *impelmentationInfo;
+    const auto &implementationInfo = metadata.implementation;
     if (implementationInfo.reader == "")
     {
         if (format == "allflavorUpdf")
@@ -270,14 +255,14 @@ ITMD GenericTMDFactory::mkTMD(const std::string &pdfSetName, int setMember)
                 return ITMD(
                     GenericPDF<TMDPDFTag, TDefaultLHAPDF_TMDReader,
                                TTrilinearInterpolator<TDefaultLHAPDF_TMDReader>, TErrExtrapolator>(
-                        pdfSetName, setMember));
+                        metadata, setMember));
             }
             else if (extrapolatorType == TExtrapolator::TZeroExtrapolator)
             {
                 return ITMD(
                     GenericPDF<TMDPDFTag, TDefaultLHAPDF_TMDReader,
                                TTrilinearInterpolator<TDefaultLHAPDF_TMDReader>, TZeroExtrapolator>(
-                        pdfSetName, setMember));
+                        metadata, setMember));
             }
         }
     }
@@ -289,13 +274,13 @@ ITMD GenericTMDFactory::mkTMD(const std::string &pdfSetName, int setMember)
             {
                 return ITMD(GenericPDF<TMDPDFTag, TDefaultAllFlavorReader,
                                        TTrilinearTMDLibInterpolator<TDefaultAllFlavorReader>,
-                                       TErrExtrapolator>(pdfSetName, setMember));
+                                       TErrExtrapolator>(metadata, setMember));
             }
             else if (extrapolatorType == TExtrapolator::TZeroExtrapolator)
             {
                 return ITMD(GenericPDF<TMDPDFTag, TDefaultAllFlavorReader,
                                        TTrilinearTMDLibInterpolator<TDefaultAllFlavorReader>,
-                                       TZeroExtrapolator>(pdfSetName, setMember));
+                                       TZeroExtrapolator>(metadata, setMember));
             }
         }
     }
@@ -305,33 +290,18 @@ ITMD GenericTMDFactory::mkTMD(const std::string &pdfSetName, int setMember)
 
 ICPDF GenericCPDFFactory::mkCPDF(const std::string &pdfSetName, int setMember)
 {
-    auto infoPathPair = StandardInfoFilePath(pdfSetName);
-    if (infoPathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("Unable to find info file of PDF set " + pdfSetName);
-    }
-    std::string format{};
-    std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> standardInfoPair = YamlStandardPDFInfoReader(*infoPathPair.first);
-    if (standardInfoPair.second == ErrorType::None)
-    {
-        if (standardInfoPair.first.has_value())
-        {
-            YamlStandardTMDInfo stdInfo = *standardInfoPair.first;
-            format = stdInfo.Format;
-        }
-    }
+    return fromMetadata(detail::PDFMetadata(pdfSetName), setMember);
+}
+
+ICPDF GenericCPDFFactory::fromMetadata(const detail::PDFMetadata &metadata, int setMember)
+{
+    const auto &format = metadata.standard.Format;
     if (format != "lhagrid1")
     {
         throw NotSupportError("Format " + format + " is currently not supported");
     }
     CReader readerType;
-    auto [impelmentationInfo, error] = YamlImpelemntationInfoReader(*infoPathPair.first);
-    if (error != ErrorType::None || !impelmentationInfo.has_value())
-    {
-        throw InvalidFormatException("Unable to read implementation information from " +
-                                     *infoPathPair.first);
-    }
-    const auto &implementationInfo = *impelmentationInfo;
+    const auto &implementationInfo = metadata.implementation;
     auto selectedReader = implementationInfo.reader;
     if (selectedReader == "")
     {
@@ -372,20 +342,20 @@ ICPDF GenericCPDFFactory::mkCPDF(const std::string &pdfSetName, int setMember)
                     std::move(GenericPDF<CollinearPDFTag, CDefaultLHAPDFFileReader,
                                          CLHAPDFBicubicInterpolator<CDefaultLHAPDFFileReader>,
                                          CContinuationExtrapolator<CLHAPDFBicubicInterpolator<CDefaultLHAPDFFileReader>>>(
-                        pdfSetName, setMember)));
+                        metadata, setMember)));
             }
             else if (extrapolatorType == CExtrapolator::CErrExtrapolator)
             {
                 return ICPDF(GenericPDF<CollinearPDFTag, CDefaultLHAPDFFileReader,
                                         CLHAPDFBicubicInterpolator<CDefaultLHAPDFFileReader>, CErrExtrapolator>(
-                    pdfSetName, setMember));
+                    metadata, setMember));
             }
             else if (extrapolatorType == CExtrapolator::CNearestPointExtrapolator)
             {
                 return ICPDF(GenericPDF<CollinearPDFTag, CDefaultLHAPDFFileReader,
                                         CLHAPDFBicubicInterpolator<CDefaultLHAPDFFileReader>,
                                         CNearestPointExtrapolator<CLHAPDFBicubicInterpolator<CDefaultLHAPDFFileReader>>>(
-                    pdfSetName, setMember));
+                    metadata, setMember));
             }
         }
         else if (interpolatorType == CInterpolator::CLHAPDFBilinearInterpolator)
@@ -395,20 +365,19 @@ ICPDF GenericCPDFFactory::mkCPDF(const std::string &pdfSetName, int setMember)
                 return ICPDF(GenericPDF<CollinearPDFTag, CDefaultLHAPDFFileReader,
                                         CLHAPDFBilinearInterpolator<CDefaultLHAPDFFileReader>,
                                         CContinuationExtrapolator<CLHAPDFBilinearInterpolator<CDefaultLHAPDFFileReader>>>(
-                    pdfSetName, setMember));
+                    metadata, setMember));
             }
             else if (extrapolatorType == CExtrapolator::CErrExtrapolator)
             {
                 return ICPDF(GenericPDF<CollinearPDFTag, CDefaultLHAPDFFileReader,
-                                        CLHAPDFBilinearInterpolator<CDefaultLHAPDFFileReader>, CErrExtrapolator>(pdfSetName,
-                                                                                       setMember));
+                                        CLHAPDFBilinearInterpolator<CDefaultLHAPDFFileReader>, CErrExtrapolator>(metadata, setMember));
             }
             else if (extrapolatorType == CExtrapolator::CNearestPointExtrapolator)
             {
                 return ICPDF(GenericPDF<CollinearPDFTag, CDefaultLHAPDFFileReader,
                                         CLHAPDFBilinearInterpolator<CDefaultLHAPDFFileReader>,
                                         CNearestPointExtrapolator<CLHAPDFBilinearInterpolator<CDefaultLHAPDFFileReader>>>(
-                    pdfSetName, setMember));
+                    metadata, setMember));
             }
         }
     }
@@ -422,26 +391,12 @@ ICDPD GenericCDPDFactory::mkCDPD(const std::string &pdfSetName, int setMember)
 #ifndef PDFXTMD_HAS_DPD
     throw NotSupportError("DPD support is disabled; rebuild with ENABLE_DPD=ON");
 #else
-    auto infoPathPair = StandardInfoFilePath(pdfSetName);
-    if (infoPathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("Unable to find info file of PDF set " + pdfSetName);
-    }
-    std::string format{};
-    std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> standardInfoPair =
-        YamlStandardPDFInfoReader(*infoPathPair.first);
-    if (standardInfoPair.second == ErrorType::None)
-    {
-        if (standardInfoPair.first.has_value())
-        {
-            YamlStandardTMDInfo stdInfo = *standardInfoPair.first;
-            format = stdInfo.Format;
-        }
-    }
+    const detail::PDFMetadata metadata(pdfSetName);
+    const auto &format = metadata.standard.Format;
     if (format == "PDFxTMD-DPDH1")
     {
 #ifdef PDFXTMD_HAS_DPD_HYBRID
-        return ICDPD(CHybridDPD(pdfSetName, setMember));
+        return ICDPD(CHybridDPD(metadata, setMember));
 #else
         throw NotSupportError(
             "Format PDFxTMD-DPDH1 requires a PDFxTMD build with hybrid DPD support");
@@ -452,13 +407,7 @@ ICDPD GenericCDPDFactory::mkCDPD(const std::string &pdfSetName, int setMember)
         throw NotSupportError("Format " + format + " is currently not supported for DPDs");
     }
     CDReader readerType;
-    auto [impelmentationInfo, error] = YamlImpelemntationInfoReader(*infoPathPair.first);
-    if (error != ErrorType::None || !impelmentationInfo.has_value())
-    {
-        throw InvalidFormatException("Unable to read implementation information from " +
-                                     *infoPathPair.first);
-    }
-    const auto &implementationInfo = *impelmentationInfo;
+    const auto &implementationInfo = metadata.implementation;
     auto selectedReader = implementationInfo.reader;
     if (selectedReader == "")
     {
@@ -498,7 +447,7 @@ ICDPD GenericCDPDFactory::mkCDPD(const std::string &pdfSetName, int setMember)
                 return ICDPD(std::move(
                     GenericPDF<CollinearDPDTag, CDefaultDPDReader,
                                CPDFxTMDDPDInterpolator<CDefaultDPDReader>, CDPDZeroExtrapolator>(
-                        pdfSetName, setMember)));
+                        metadata, setMember)));
             }
         }
     }
@@ -511,19 +460,22 @@ ICDPD GenericCDPDFactory::mkCDPD(const std::string &pdfSetName, int setMember)
 IQCDCoupling CouplingFactory::mkCoupling(const std::string &pdfSetName)
 {
     std::pair<std::optional<std::string>, ErrorType> pdfSetInfo = StandardInfoFilePath(pdfSetName);
-    YamlCouplingInfo couplingInfo_;
     if (pdfSetInfo.second != ErrorType::None)
     {
         throw FileLoadException("PDFset info " + pdfSetName + " not found");
     }
-    std::pair<std::optional<YamlCouplingInfo>, ErrorType> couplingInfo =
-        YamlCouplingInfoReader(*pdfSetInfo.first);
-    if (couplingInfo.second != ErrorType::None || !couplingInfo.first.has_value())
-    {
+    ConfigWrapper config;
+    if (!config.loadFromFile(*pdfSetInfo.first, ConfigWrapper::Format::YAML))
         throw std::runtime_error("Coupling info not found!");
-    }
+    return fromConfig(config);
+}
 
-    couplingInfo_ = *couplingInfo.first;
+IQCDCoupling CouplingFactory::fromConfig(const ConfigWrapper &config)
+{
+    auto [info, error] = detail::parseCoupling(config);
+    if (error != ErrorType::None || !info)
+        throw std::runtime_error("Coupling info not found!");
+    auto &couplingInfo_ = *info;
     if (couplingInfo_.alphaCalcMethod == AlphasType::ipol)
     {
         InterpolateQCDCoupling interpCoupling = InterpolateQCDCoupling();

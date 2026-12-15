@@ -1,3 +1,4 @@
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include "PDFxTMDLib/Implementation/Reader/Collinear/SPDF/CDefaultLHAPDFFileReader.h"
 #include "PDFxTMDLib/Common/Exception.h"
 #include "PDFxTMDLib/Common/PartonUtils.h"
@@ -43,6 +44,13 @@ std::pair<double, double> CDefaultLHAPDFFileReader::getBoundaryValues(
 
 void CDefaultLHAPDFFileReader::read(const std::string &pdfName, int setNumber)
 {
+    const detail::PDFMetadata metadata(pdfName);
+    readGrid(metadata.memberPath(setNumber), metadata.standard);
+}
+
+void CDefaultLHAPDFFileReader::readGrid(
+    const std::string &path, const YamlStandardTMDInfo &)
+{
     // A reader instance may be reused for multiple members/sets.
     // Reset all accumulated state before starting a new parse.
     m_pdfShape.clear();
@@ -53,28 +61,10 @@ void CDefaultLHAPDFFileReader::read(const std::string &pdfName, int setNumber)
     m_xMinMax = {};
     m_q2MinMax = {};
 
-    auto filePathPair = StandardPDFSetPath(pdfName, setNumber);
-    if (filePathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("PDF set " + pdfName + " not found!");
-    }
-
-    auto infoPathPair = StandardInfoFilePath(pdfName);
-    if (infoPathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("Unable to find info file of PDF set " + pdfName);
-    }
-
-    auto pdfStandardInfo = YamlStandardPDFInfoReader(*infoPathPair.first);
-    if (pdfStandardInfo.second != ErrorType::None || !pdfStandardInfo.first.has_value())
-    {
-        throw InvalidFormatException("File " + *infoPathPair.first +
-                                     " is not a standard info PDF file");
-    }
-    std::ifstream file(*filePathPair.first);
+    std::ifstream file(path);
     if (!file.is_open())
     {
-        throw PDFxTMD::FileLoadException("Unable to open file: " + *filePathPair.first);
+        throw PDFxTMD::FileLoadException("Unable to open file: " + path);
     }
 
     std::string line;
@@ -132,73 +122,45 @@ void CDefaultLHAPDFFileReader::read(const std::string &pdfName, int setNumber)
         }
     }
 
-    for (auto &pdfData_ : m_pdfShape)
+    auto &flat = m_pdfShape_flat;
+    flat.x_vec = m_pdfShape.front().x_vec;
+    for (const auto &block : m_pdfShape)
     {
-        pdfData_.finalizeXP2();
-        m_mu2CompTotal.insert(m_mu2CompTotal.end(), pdfData_.mu2_vec.begin(),
-                              pdfData_.mu2_vec.end());
-    }
-    // Flatten the PDF data for faster access
-    size_t n_x = m_pdfShape[0].x_vec.size();
-    size_t n_mu2 = m_mu2CompTotal.size();
-    size_t n_flavors = m_pdfShape.at(0)._pids.size();
-    m_pdfShape_flat.grids_flat.resize(n_mu2 * n_x * n_flavors, 0.0);
-    m_pdfShape_flat._pids = m_pdfShape.at(0)._pids;
-    m_pdfShape_flat.initPidLookup();
-    // Initialize the flat structure
-    m_pdfShape_flat.x_vec = m_pdfShape.at(0).x_vec;
-    m_pdfShape_flat.mu2_vec = m_mu2CompTotal;
-    m_pdfShape_flat.finalizeXP2();
-    m_pdfShape_flat.n_flavors = m_pdfShape_flat._pids.size();
-    // Copy data from the structured format to the flat array
-    for (size_t ix = 0; ix < n_x; ++ix)
-    {
-        for (size_t iq2 = 0; iq2 < n_mu2; ++iq2)
+        if (block.x_vec != flat.x_vec)
+            throw InvalidFormatException("Inconsistent x knots across PDF subgrids");
+        m_mu2CompTotal.insert(m_mu2CompTotal.end(), block.mu2_vec.begin(), block.mu2_vec.end());
+        for (int pid : block._pids)
         {
-            // Find which PDF shape contains this mu2 value
-            int shapeIndex = -1;
-            size_t local_iq2 = 0; // Local index within the specific shape
-
-            for (size_t s_ = 0; s_ < m_pdfShape.size(); ++s_)
-            {
-                const auto& mu2_vec_ = m_pdfShape[s_].mu2_vec;
-                // Find the mu2 value in this shape
-                auto it = std::find(mu2_vec_.begin(), mu2_vec_.end(),
-                                    m_mu2CompTotal[iq2]);
-                if (it != mu2_vec_.end())
-                {
-                    shapeIndex = s_;
-                    local_iq2 = std::distance(mu2_vec_.begin(), it);
-                    break;
-                }
-            }
-
-            if (shapeIndex == -1)
-            {
-                continue; // Skip if we couldn't find this mu2 value in any shape
-            }
-
-            // For each flavor, copy the value to the flat array
-            size_t iflavor = 0;
-            for (auto flavor : m_pdfShape_flat._pids)
-            {
-                // Calculate flat index
-                size_t flat_index = ix * n_mu2 * n_flavors + iq2 * n_flavors + iflavor;
-                const auto& pids_ = m_pdfShape[shapeIndex]._pids;
-                // Get value from the structured format if available
-                if (std::find(pids_.begin(), pids_.end(),
-                              flavor) != pids_.end() &&
-                    ix < m_pdfShape[shapeIndex].x_vec.size())
-                {
-                    m_pdfShape_flat.grids_flat[flat_index] = m_pdfShape[shapeIndex].getGridFromMap(
-                        static_cast<PartonFlavor>(flavor), ix, local_iq2);
-                }
-
-                iflavor++;
-            }
+            if (std::find(flat._pids.begin(), flat._pids.end(), pid) == flat._pids.end())
+                flat._pids.push_back(pid);
         }
     }
-    m_pdfShape_flat.grids.clear();
+    flat.mu2_vec = m_mu2CompTotal;
+    flat.initPidLookup();
+    flat.finalizeXP2();
+    flat.grids_flat.assign(flat.n_xs * flat.stride_ix, 0.0);
+
+    // Copy by position, not by Q² value. Adjacent blocks can store different
+    // limits at the same threshold. Absent flavors stay zero in each block.
+    size_t qOffset = 0;
+    for (const auto &block : m_pdfShape)
+    {
+        const size_t nq = block.mu2_vec.size();
+        for (size_t column = 0; column < flat.n_flavors; ++column)
+        {
+            const auto it = block.grids.find(static_cast<PartonFlavor>(flat._pids[column]));
+            if (it == block.grids.end())
+                continue;
+            const auto &values = it->second;
+            for (size_t ix = 0; ix < flat.n_xs; ++ix)
+            {
+                const size_t base = ix * flat.stride_ix + qOffset * flat.stride_iq2 + column;
+                for (size_t iq = 0; iq < nq; ++iq)
+                    flat.grids_flat[base + iq * flat.stride_iq2] = values[ix * nq + iq];
+            }
+        }
+        qOffset += nq;
+    }
     // After processing all data, set the boundary values once.
     // m_pdfShape was validated as non-empty above.
     const auto &x_vec_ = m_pdfShape.front().x_vec;
@@ -225,7 +187,8 @@ void CDefaultLHAPDFFileReader::readXKnots(NumParser &parser, DefaultAllFlavorSha
     double value;
     while (parser.hasMore())
     {
-        parser >> value;
+        if (!(parser >> value))
+            throw std::runtime_error("Invalid grid knot");
         data.x_vec.emplace_back(value);
     }
 
@@ -240,7 +203,8 @@ void CDefaultLHAPDFFileReader::readQ2Knots(NumParser &parser, DefaultAllFlavorSh
     double value;
     while (parser.hasMore())
     {
-        parser >> value;
+        if (!(parser >> value))
+            throw std::runtime_error("Invalid grid knot");
         data.mu2_vec.emplace_back(value * value); // Store Q²
     }
 
@@ -255,7 +219,8 @@ void CDefaultLHAPDFFileReader::readParticleIds(NumParser &parser, DefaultAllFlav
     int id;
     while (parser.hasMore())
     {
-        parser >> id;
+        if (!(parser >> id))
+            throw std::runtime_error("Invalid particle ID");
         if (std::find(data._pids.begin(), data._pids.end(), id) == data._pids.end())
         {
             data._pids.emplace_back(id);
@@ -282,9 +247,7 @@ void CDefaultLHAPDFFileReader::readValues(NumParser &parser, DefaultAllFlavorSha
         for (auto flavor : data._pids)
         {
             if (!(parser >> value))
-            {
-                continue;
-            }
+                throw std::runtime_error("Invalid or incomplete flavor row");
             data.grids[static_cast<PartonFlavor>(flavor)].push_back(value);
         }
     }

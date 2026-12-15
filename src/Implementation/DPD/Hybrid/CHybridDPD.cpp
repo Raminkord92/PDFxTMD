@@ -3,7 +3,7 @@
 #include "PDFxTMDLib/Common/Exception.h"
 #ifdef PDFXTMD_HAS_DPD_HYBRID
 #include "PDFxTMDLib/Common/PartonUtils.h"
-#include "PDFxTMDLib/Common/YamlMetaInfo/YamlStandardPDFInfo.h"
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include "dpd_hybrid_runner.hpp"
 
 #include <array>
@@ -88,21 +88,17 @@ struct CHybridDPD::State
 };
 
 CHybridDPD::CHybridDPD(const std::string &pdfSetName, int setMember)
+    : CHybridDPD(detail::PDFMetadata(pdfSetName), setMember)
 {
-    const auto infoPath = StandardInfoFilePath(pdfSetName);
-    if (infoPath.second != ErrorType::None || !infoPath.first.has_value())
-        throw FileLoadException("PDF set metadata " + pdfSetName + " not found!");
-    const auto info = YamlStandardPDFInfoReader(*infoPath.first);
-    if (info.second != ErrorType::None || !info.first.has_value())
-        throw FileLoadException("Unable to read metadata for PDF set " + pdfSetName);
-    if (info.first->HybridThreads.has_value() && *info.first->HybridThreads <= 0)
+}
+
+CHybridDPD::CHybridDPD(const detail::PDFMetadata &metadata, int setMember)
+{
+    const auto &info = metadata.standard;
+    if (info.HybridThreads.has_value() && *info.HybridThreads <= 0)
         throw FileLoadException("HybridThreads must be a positive integer");
 
-    const auto filePath = StandardPDFSetPath(pdfSetName, setMember);
-    if (filePath.second != ErrorType::None || !filePath.first.has_value())
-        throw FileLoadException("PDF set " + pdfSetName + " not found!");
-
-    const std::filesystem::path artifactPath(*filePath.first);
+    const std::filesystem::path artifactPath(metadata.memberPath(setMember));
     const std::filesystem::path nativePath = nativeModelPath(artifactPath);
     if (!std::filesystem::is_regular_file(nativePath))
     {
@@ -113,8 +109,8 @@ CHybridDPD::CHybridDPD(const std::string &pdfSetName, int setMember)
     state_ = std::make_shared<State>(
         nativePath.string(),
         artifactPath.string(),
-        info.first->HybridCacheCapacity,
-        info.first->HybridThreads);
+        info.HybridCacheCapacity,
+        info.HybridThreads);
 }
 
 CHybridDPD::~CHybridDPD() = default;
@@ -141,6 +137,11 @@ double CHybridDPD::dpd(PartonFlavor flavor1,
 struct CHybridDPD::State
 {
 };
+
+CHybridDPD::CHybridDPD(const detail::PDFMetadata &, int)
+    : CHybridDPD(std::string{}, 0)
+{
+}
 
 CHybridDPD::CHybridDPD(const std::string &, int)
 {

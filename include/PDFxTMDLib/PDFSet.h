@@ -71,12 +71,10 @@ template <typename Tag> class PDFSet
      * uncertainties; otherwise, use standard deviation.
      */
     explicit PDFSet(std::string pdfSetName, bool alternativeReplicaUncertainty = false)
-        : m_pdfSetName(std::move(pdfSetName)),
-          m_alternativeReplicaUncertainty(alternativeReplicaUncertainty),
-          m_uncertaintyStrategy_(NullUncertaintyStrategy()),
-          m_qcdCoupling(CouplingFactory().mkCoupling(m_pdfSetName))
+        : PDFSet()
     {
-        Initialize();
+        m_alternativeReplicaUncertainty = alternativeReplicaUncertainty;
+        InitailizePDFSetName(std::move(pdfSetName));
         CreateAllPDFSets();
     }
 
@@ -298,13 +296,13 @@ template <typename Tag> class PDFSet
             {
                 m_PDFSet_.insert_or_assign(
                     setMember, std::make_unique<PDF_t>(
-                                   PDFxTMD::GenericTMDFactory().mkTMD(m_pdfSetName, setMember)));
+                                   GenericTMDFactory().fromMetadata(m_metadata, setMember)));
             }
             else if constexpr (std::is_same_v<Tag, CollinearPDFTag>)
             {
                 m_PDFSet_.insert_or_assign(
                     setMember, std::make_unique<PDF_t>(
-                                   PDFxTMD::GenericCPDFFactory().mkCPDF(m_pdfSetName, setMember)));
+                                   GenericCPDFFactory().fromMetadata(m_metadata, setMember)));
             }
             else
             {
@@ -318,7 +316,7 @@ template <typename Tag> class PDFSet
      */
     void CreateAllPDFSets()
     {
-        for (int i = 0; i < m_pdfSetStdInfo.NumMembers; ++i)
+        for (int i = 0; i < m_metadata.standard.NumMembers; ++i)
         {
             if (m_PDFSet_.find(i) == m_PDFSet_.end())
             {
@@ -333,8 +331,23 @@ template <typename Tag> class PDFSet
      */
     void InitailizePDFSetName(std::string pdfSetName)
     {
-        m_pdfSetName = std::move(pdfSetName);
-        Initialize();
+        detail::PDFMetadata metadata(pdfSetName);
+        auto [errors, status] = detail::parseError(metadata.config);
+        if (status != ErrorType::None || !errors)
+            throw InvalidInputError("Invalid error information for PDF set " + pdfSetName);
+        auto coupling = CouplingFactory().fromConfig(metadata.config);
+
+        // Preserve metadata-only initialization on a default-constructed set.
+        // On a reload, discard all members built with the previous snapshot.
+        const bool reloadMembers = !m_PDFSet_.empty();
+        m_PDFSet_.clear();
+        m_metadata = std::move(metadata);
+        m_pdfSetErrorInfo = std::move(*errors);
+        m_qcdCoupling = std::move(coupling);
+        m_setCL = CL1SIGMA / 100.0;
+        InitializeUncertaintyStrategy();
+        if (reloadMembers)
+            CreateAllPDFSets();
     }
 
     /**
@@ -343,7 +356,7 @@ template <typename Tag> class PDFSet
      */
     size_t size() const
     {
-        return m_pdfSetStdInfo.NumMembers;
+        return m_metadata.standard.NumMembers;
     }
 
     /**
@@ -352,7 +365,7 @@ template <typename Tag> class PDFSet
      */
     YamlStandardTMDInfo getStdPDFInfo() const
     {
-        return m_pdfSetStdInfo;
+        return m_metadata.standard;
     }
 
     /**
@@ -370,7 +383,7 @@ template <typename Tag> class PDFSet
      */
     ConfigWrapper info()
     {
-        return m_pdfSetInfo;
+        return m_metadata.config;
     }
 
     // Rule of Five: disable copying, allow moving.
@@ -391,77 +404,14 @@ template <typename Tag> class PDFSet
     {
         const double reqCL = ValidateAndGetCL(cl);
 
+        // Each strategy supplies its own central value. Clear previous output
+        // when the caller reuses the same PDFUncertainty object.
+        resUncertainty = PDFUncertainty{};
         m_uncertaintyStrategy_.Uncertainty(pdfs, m_pdfErrInfo.nmemCore(), reqCL, resUncertainty);
-        resUncertainty.central = pdfs[0];
 
         ApplyConfidenceLevelScaling(resUncertainty, reqCL);
         StoreCoreVariationErros(resUncertainty);
         CalculateParameterVariationErrors(resUncertainty, pdfs);
-    }
-
-    /// @brief Initializes the PDF set by loading metadata and preparing strategies.
-    void Initialize()
-    {
-        ValidatePDFSetName();
-        LoadYamlInfo();
-        InitializeUncertaintyStrategy();
-    }
-
-    /// @brief Initializes the QCD coupling object.
-    void InitializeQCDCoupling()
-    {
-        m_qcdCoupling = CouplingFactory().mkCoupling(m_pdfSetName);
-    }
-
-    /// @brief Validates that the PDF set name is not empty.
-    void ValidatePDFSetName()
-    {
-        if (m_pdfSetName.empty())
-        {
-            throw InvalidInputError(
-                "PDFxTMD::PDFSet::ValidatePDFSetName: PDF set name cannot be empty.");
-        }
-    }
-
-    /// @brief Loads all metadata from the .info YAML file.
-    void LoadYamlInfo()
-    {
-        auto infoPathPair = StandardInfoFilePath(m_pdfSetName);
-        if (infoPathPair.second != ErrorType::None)
-            throw FileLoadException(
-                "PDFxTMD::PDFSet::LoadYamlInfo: Unable to find info file of PDF set " +
-                m_pdfSetName);
-
-        m_isValid = true;
-        auto yamlInfoErrPair = YamlErrorInfoReader(*infoPathPair.first);
-        if (yamlInfoErrPair.second != ErrorType::None || !yamlInfoErrPair.first.has_value())
-        {
-            m_isValid = false;
-        }
-        else
-        {
-            m_pdfSetErrorInfo = *yamlInfoErrPair.first;
-        }
-
-        auto yamlStdInfoErrPair = YamlStandardPDFInfoReader(*infoPathPair.first);
-        if (yamlStdInfoErrPair.second != ErrorType::None || !yamlStdInfoErrPair.first.has_value())
-        {
-            m_isValid = false;
-        }
-        else
-        {
-            m_pdfSetStdInfo = *yamlStdInfoErrPair.first;
-        }
-
-        if (!m_isValid)
-        {
-            throw InvalidInputError("PDFSet: Invalid PDF set '" + m_pdfSetName +
-                                    "'. Please check the YAML file.");
-        }
-        if (!m_pdfSetInfo.loadFromFile(*infoPathPair.first, ConfigWrapper::Format::YAML))
-        {
-            throw FileLoadException("path: " + *infoPathPair.first + "not found.");
-        }
     }
 
     /// @brief Selects and initializes the correct uncertainty calculation strategy.
@@ -504,7 +454,7 @@ template <typename Tag> class PDFSet
         {
             throw NotSupportError(
                 "PDFxTMD::PDFSet::InitializeUncertaintyStrategy: Unsupported error type '" +
-                coreType + "' for PDF set " + m_pdfSetName + ".");
+                coreType + "' for PDF set " + m_metadata.name + ".");
         }
 
         m_setCL =
@@ -516,7 +466,7 @@ template <typename Tag> class PDFSet
     std::vector<double> CalculatePDFValues(PartonFlavor flavor, Args... args) const
     {
         std::vector<double> pdfs;
-        pdfs.reserve(m_pdfSetStdInfo.NumMembers);
+        pdfs.reserve(m_metadata.standard.NumMembers);
         for (size_t i = 0; i < size(); i++)
         {
             if constexpr (sizeof...(args) == 3)
@@ -531,15 +481,24 @@ template <typename Tag> class PDFSet
         return pdfs;
     }
 
+    bool usesReplicaQuantiles() const
+    {
+        return m_alternativeReplicaUncertainty && m_pdfErrInfo.coreType() == "replicas";
+    }
+
     /// @brief Validates and returns the confidence level for calculations.
     double ValidateAndGetCL(double cl) const
     {
         const double reqCL = (cl >= 0) ? cl / 100.0 : m_setCL;
-        if (!in_range(reqCL, 0, 1) || !in_range(m_setCL, 0, 1))
+        // A 100% sample interval is finite. A Gaussian rescaling to 100% is not.
+        const bool fullSample = reqCL == 1.0 && usesReplicaQuantiles() &&
+                                m_pdfErrInfo.nmemPar() == 0;
+        if (!std::isfinite(cl) || (!fullSample && !in_range(reqCL, 0, 1)) ||
+            !(m_setCL > 0 && m_setCL < 1))
         {
             throw InvalidInputError(
                 "Error in PDFxTMD::PDFSet::ValidateAndGetCL. Requested or PDF set "
-                "confidence level outside [0,1] range.");
+                "confidence level invalid for this uncertainty method.");
         }
         return reqCL;
     }
@@ -547,16 +506,17 @@ template <typename Tag> class PDFSet
     /// @brief Scales the uncertainty to the requested confidence level.
     void ApplyConfidenceLevelScaling(PDFUncertainty &rtn, double reqCL) const
     {
-        if (m_setCL != reqCL && !m_alternativeReplicaUncertainty)
+        if (reqCL == m_setCL || reqCL == 1.0)
+            return;
+        rtn.scale = reqCL == 0.0 ? 0.0 : std::sqrt(chisquared_quantile(reqCL, 1) /
+                                                   chisquared_quantile(m_setCL, 1));
+        // Quantile errors already have the requested coverage. The scale
+        // still applies to independent parameter variations.
+        if (!usesReplicaQuantiles())
         {
-            double qsetCL = chisquared_quantile(m_setCL, 1);
-            double qreqCL = chisquared_quantile(reqCL, 1);
-            const double scale = std::sqrt(qreqCL / qsetCL);
-
-            rtn.scale = scale;
-            rtn.errplus *= scale;
-            rtn.errminus *= scale;
-            rtn.errsymm *= scale;
+            rtn.errplus *= rtn.scale;
+            rtn.errminus *= rtn.scale;
+            rtn.errsymm *= rtn.scale;
         }
     }
 
@@ -612,20 +572,23 @@ template <typename Tag> class PDFSet
             errsq_par_plus += SQR(eplus);
             errsq_par_minus += SQR(eminus);
         }
+        rtn.errplus_par = rtn.scale * std::sqrt(errsq_par_plus);
+        rtn.errminus_par = rtn.scale * std::sqrt(errsq_par_minus);
+        rtn.errsymm_par = 0.5 * (rtn.errplus_par + rtn.errminus_par);
+        rtn.errplus = std::hypot(rtn.errplus_pdf, rtn.errplus_par);
+        rtn.errminus = std::hypot(rtn.errminus_pdf, rtn.errminus_par);
+        rtn.errsymm = 0.5 * (rtn.errplus + rtn.errminus);
     }
-    std::string m_pdfSetName;            ///< The name of the PDF set.
-    ConfigWrapper m_pdfSetInfo;          ///< General metadata object for the set.
-    YamlErrorInfo m_pdfSetErrorInfo;     ///< Specific error metadata.
-    YamlStandardTMDInfo m_pdfSetStdInfo; ///< Specific standard PDF metadata.
+    detail::PDFMetadata m_metadata;      ///< Shared by all member loads.
+    YamlErrorInfo m_pdfSetErrorInfo{};   ///< Specific error metadata.
     PDFErrInfo m_pdfErrInfo;             ///< Processed error structure information.
     std::map<unsigned, std::unique_ptr<PDF_t>> m_PDFSet_; ///< Map of created PDF member objects.
     std::vector<unsigned int>
         m_createdPDFSetsMember;           ///< (Currently unused) Tracks created members.
     IUncertainty m_uncertaintyStrategy_;  ///< The strategy object for uncertainty calculations.
     IQCDCoupling m_qcdCoupling;           ///< The QCD coupling calculation object.
-    double m_setCL;                       ///< The native confidence level of the set.
-    bool m_alternativeReplicaUncertainty; ///< Flag for replica uncertainty method.
-    bool m_isValid = false;               ///< Flag indicating if the set loaded correctly.
+    double m_setCL = CL1SIGMA / 100.0;   ///< The native confidence level of the set.
+    bool m_alternativeReplicaUncertainty = false; ///< Flag for replica uncertainty method.
     std::mutex m_pdfSetMtx;               ///< Mutex for thread-safe creation of PDF members.
 };
 

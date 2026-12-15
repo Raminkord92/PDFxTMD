@@ -1,3 +1,4 @@
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include "PDFxTMDLib/Common/PartonUtils.h"
 #include "PDFxTMDLib/Common/ConfigWrapper.h"
 #include "PDFxTMDLib/Common/Exception.h"
@@ -120,47 +121,63 @@ std::string to_str_zeropad(int val, size_t nchars)
     ss << std::setfill('0') << std::setw(static_cast<int>(nchars)) << val;
     return ss.str();
 }
-std::pair<std::optional<std::string>, ErrorType> StandardPDFSetPath(const std::string &pdfSetName,
-                                                                    int set)
+namespace
 {
-    auto pdfPaths = GetPDFxTMDPathsAsVector();
-    if (pdfPaths.size() == 0)
+std::pair<std::optional<std::string>, ErrorType> findSetFile(
+    const std::vector<std::string> &paths, const std::string &name, const std::string &filename)
+{
+    for (const auto &path : paths)
     {
-        return {"", ErrorType::FILE_NOT_FOUND};
-    }
-    fs::path pdfPath_;
-    std::string memname = pdfSetName + "_" + to_str_zeropad(set) + STD_PDF_DATA_EXTENSION;
-    for (auto &&pdfPath : pdfPaths)
-    {
-        pdfPath_ = pdfPath + FOLDER_SEP + pdfSetName + FOLDER_SEP + memname;
-        if (!fs::exists(pdfPath_))
-        {
-            continue;
-        }
-
-        return {pdfPath_.string(), ErrorType::None};
+        const fs::path candidate = path + FOLDER_SEP + name + FOLDER_SEP + filename;
+        if (fs::exists(candidate))
+            return {candidate.string(), ErrorType::None};
     }
     return {"", ErrorType::FILE_NOT_FOUND};
 }
-std::pair<std::optional<std::string>, ErrorType> StandardInfoFilePath(const std::string &pdfSetName)
+
+std::string memberFilename(const std::string &name, int member)
 {
-    auto pdfPaths = GetPDFxTMDPathsAsVector();
-    if (pdfPaths.size() == 0)
-    {
-        return {"", ErrorType::FILE_NOT_FOUND};
-    }
-    fs::path pdfPath_;
-    for (auto &&pdfPath : pdfPaths)
-    {
-        pdfPath_ =
-            pdfPath + FOLDER_SEP + pdfSetName + FOLDER_SEP + pdfSetName + STD_PDF_INFO_EXTENSION;
-        if (!fs::exists(pdfPath_))
-        {
-            continue;
-        }
-        return {pdfPath_.string(), ErrorType::None};
-    }
-    return {"", ErrorType::FILE_NOT_FOUND};
+    return name + "_" + to_str_zeropad(member) + STD_PDF_DATA_EXTENSION;
+}
+} // namespace
+
+std::pair<std::optional<std::string>, ErrorType> StandardPDFSetPath(const std::string &name, int set)
+{
+    return findSetFile(GetPDFxTMDPathsAsVector(), name, memberFilename(name, set));
+}
+
+std::pair<std::optional<std::string>, ErrorType> StandardInfoFilePath(const std::string &name)
+{
+    return findSetFile(GetPDFxTMDPathsAsVector(), name, name + STD_PDF_INFO_EXTENSION);
+}
+
+detail::PDFMetadata::PDFMetadata(const std::string &setName)
+    : name(setName), paths(GetPDFxTMDPathsAsVector())
+{
+    if (name.empty())
+        throw InvalidInputError("PDF set name cannot be empty");
+    const auto [path, error] = findSetFile(paths, name, name + STD_PDF_INFO_EXTENSION);
+    if (error != ErrorType::None || !path)
+        throw FileLoadException("PDF set metadata " + name + " not found");
+    if (!config.loadFromFile(*path, ConfigWrapper::Format::YAML))
+        throw InvalidFormatException("Unable to load PDF metadata from " + *path);
+
+    auto [info, infoError] = parseStandard(config);
+    if (infoError != ErrorType::None || !info)
+        throw InvalidFormatException("Invalid standard info file " + *path);
+    standard = std::move(*info);
+    auto [impl, implError] = parseImplementation(config);
+    if (implError != ErrorType::None || !impl)
+        throw InvalidFormatException("Invalid implementation information in " + *path);
+    implementation = std::move(*impl);
+}
+
+std::string detail::PDFMetadata::memberPath(int member) const
+{
+    const auto [path, error] = findSetFile(paths, name, memberFilename(name, member));
+    if (error != ErrorType::None || !path)
+        throw FileLoadException("PDF set " + name + " not found!");
+    return *path;
 }
 
 double _extrapolateLinear(double x, double xl, double xh, double yl, double yh)

@@ -1,3 +1,4 @@
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include <PDFxTMDLib/Common/ConfigWrapper.h>
 #include <PDFxTMDLib/Common/Logger.h>
 #include <PDFxTMDLib/Common/MathUtils.h>
@@ -10,14 +11,18 @@ namespace PDFxTMD
 std::pair<std::optional<YamlErrorInfo>, ErrorType> YamlErrorInfoReader(
     const std::string &yamlInfoPath)
 {
-    ConfigWrapper ConfigWrapper;
-    YamlErrorInfo output;
-    if (!ConfigWrapper.loadFromFile(yamlInfoPath, ConfigWrapper::Format::YAML))
-    {
+    ConfigWrapper config;
+    if (!config.loadFromFile(yamlInfoPath, ConfigWrapper::Format::YAML))
         return {std::nullopt, ErrorType::FILE_NOT_FOUND};
-    }
+    return detail::parseError(config);
+}
 
-    auto [ErrorType, ErrorTypeError] = ConfigWrapper.get<std::string>("ErrorType");
+std::pair<std::optional<YamlErrorInfo>, ErrorType> detail::parseError(
+    const ConfigWrapper &config)
+{
+    YamlErrorInfo output;
+
+    auto [ErrorType, ErrorTypeError] = config.get<std::string>("ErrorType");
     if (ErrorTypeError == ErrorType::None)
     {
         output.ErrorType = ToLower(*ErrorType);
@@ -27,7 +32,7 @@ std::pair<std::optional<YamlErrorInfo>, ErrorType> YamlErrorInfoReader(
         output.ErrorType = "unknown";
     }
 
-    auto [ErrorConfLevel, ErrorConfLevelError] = ConfigWrapper.get<double>("ErrorConfLevel");
+    auto [ErrorConfLevel, ErrorConfLevelError] = config.get<double>("ErrorConfLevel");
     if (ErrorConfLevelError == ErrorType::None)
     {
         output.ErrorConfLevel = *ErrorConfLevel;
@@ -47,7 +52,7 @@ std::pair<std::optional<YamlErrorInfo>, ErrorType> YamlErrorInfoReader(
         }
     }
 
-    auto [NumMembers, NumMembersError] = ConfigWrapper.get<size_t>("NumMembers");
+    auto [NumMembers, NumMembersError] = config.get<size_t>("NumMembers");
     if (NumMembersError == ErrorType::None)
     {
         output.size = *NumMembers;

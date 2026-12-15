@@ -1,5 +1,7 @@
+#include <PDFxTMDLib/Common/Exception.h>
 #include <PDFxTMDLib/Common/PartonUtils.h>
 #include <PDFxTMDLib/Uncertainty/ReplicasPercentileStrategy.h>
+#include <PDFxTMDLib/Uncertainty/ReplicasStdDevStrategy.h>
 #include <algorithm>
 #include <cmath>
 
@@ -9,45 +11,34 @@ void ReplicasPercentileStrategy::Uncertainty(const std::vector<double> &values,
                                              const int numCoreErrMember, const double cl,
                                              PDFUncertainty &uncertainty)
 {
-    // Compute median and requested CL directly from probability distribution of replicas.
-    // Sort "values" into increasing order, ignoring zeroth member (average over replicas).
-    // Also ignore possible parameter variations included at the end of the set.
-    std::vector<double> sorted(numCoreErrMember);
-    std::copy(values.begin() + 1, values.begin() + 1 + numCoreErrMember + 1, sorted.begin());
-    std::sort(sorted.begin(), sorted.end());
-    // Define central value to be median.
-    if (numCoreErrMember % 2)
-    { // odd nmem => one middle value
-        uncertainty.central = sorted[numCoreErrMember / 2 + 1];
-    }
-    else
-    { // even nmem => average of two middle values
-        uncertainty.central =
-            0.5 * (sorted[numCoreErrMember / 2] + sorted[numCoreErrMember / 2 + 1]);
-    }
-    // Define uncertainties via quantiles with a CL given by reqCL.
-    const int upper = std::round(0.5 * (1 + cl) * numCoreErrMember);     // round to nearest integer
-    const int lower = 1 + std::round(0.5 * (1 - cl) * numCoreErrMember); // round to nearest integer
-    uncertainty.errplus = sorted[upper] - uncertainty.central;
-    uncertainty.errminus = uncertainty.central - sorted[lower];
-    uncertainty.errsymm = (uncertainty.errplus + uncertainty.errminus) / 2.0; // symmetrised
+    if (numCoreErrMember < 1 || static_cast<size_t>(numCoreErrMember) >= values.size())
+        throw InvalidInputError("Expected a nominal value and a complete replica sample");
+    if (!(cl >= 0.0 && cl <= 1.0))
+        throw InvalidInputError("Replica confidence level must be in [0,1]");
+
+    // LHAPDF 6.5.6 convention. Only the core replicas define the distribution.
+    const auto first = values.begin() + 1;
+    std::vector<double> sample(first, first + numCoreErrMember);
+    std::sort(sample.begin(), sample.end());
+    const size_t last = sample.size() - 1;
+    const auto quantile = [&](double rank) {
+        const auto lo = static_cast<size_t>(rank);
+        const auto hi = std::min(lo + 1, last);
+        const double fraction = rank - lo;
+        return (1.0 - fraction) * sample[lo] + fraction * sample[hi];
+    };
+    const double tail = 0.5 * (1.0 - cl) * last;
+    uncertainty.central = quantile(0.5 * last);
+    uncertainty.errplus = quantile(last - tail) - uncertainty.central;
+    uncertainty.errminus = uncertainty.central - quantile(tail);
+    uncertainty.errsymm = 0.5 * (uncertainty.errplus + uncertainty.errminus);
 }
+
 double ReplicasPercentileStrategy::Correlation(const std::vector<double> &valuesA,
                                                const std::vector<double> &valuesB,
                                                const int numCoreErrMember)
 {
-    double cor = -1;
-    PDFUncertainty errA;
-    Uncertainty(valuesA, numCoreErrMember, -1, errA);
-    PDFUncertainty errB;
-    Uncertainty(valuesB, numCoreErrMember, -1, errB);
-    // Calculate the correlation over replicas using Eq. (2.7) of arXiv:1106.5788
-    for (size_t imem = 1; imem < numCoreErrMember + 1; imem++)
-    {
-        cor += valuesA[imem] * valuesB[imem];
-    }
-    cor = (cor / numCoreErrMember - errA.central * errB.central) / (errA.errsymm * errB.errsymm);
-    cor *= numCoreErrMember / (numCoreErrMember - 1.0); //< bias correction
-    return cor;
+    // Pearson correlation is independent of the requested uncertainty interval.
+    return ReplicasStdDevStrategy().Correlation(valuesA, valuesB, numCoreErrMember);
 }
 } // namespace PDFxTMD

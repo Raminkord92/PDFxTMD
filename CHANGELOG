@@ -1,5 +1,46 @@
 # CHANGELOG
 
+## [2.0.4] - 2026-12-15
+
+### Fixed
+
+- Corrected gluon lookup for TMD grids using PID 0 or 21 so scalar and
+  all-flavor evaluations agree. Missing flavors now return zero.
+- Fixed axis ordering in TMDLib interpolation and flavor-column mapping in
+  bilinear collinear interpolation. Preserved both sides of repeated Q²
+  thresholds and the flavor content of each subgrid.
+- Reject malformed numeric rows, incomplete tables and inconsistent x grids.
+- Fixed an out-of-bounds copy in replica percentile uncertainties. Corrected
+  replica means, medians, quantiles and correlations.
+- Count all parameter variations and include their scaled contributions in
+  the total uncertainty. Clear previous results when reusing an output object.
+- Fixed low-Q² αₛ extrapolation and handling of one- and two-knot subgrids.
+- Fixed out-of-range access above the grid in nearest-point extrapolation.
+
+### Performance
+
+- Read and parse set metadata once per load and share it across members.
+  New loads pick up changes to the metadata and search paths.
+- Reuse interpolation weights across flavors in TMD evaluation. Avoid copying
+  grid axes during collinear extrapolation and evaluate all flavors together
+  in nearest-point extrapolation.
+
+### Compatibility
+
+- Rebuild the library, Python bindings and C++ clients after upgrading because
+  the layout of several C++ types changed.
+- For pure replica percentiles, 100% confidence gives the full sample range.
+  Methods requiring Gaussian rescaling reject 100% confidence.
+
+### Tests
+
+- Added regression tests for interpolation, metadata reads, uncertainties,
+  extrapolation and αₛ, plus a native C++ interpolation benchmark.
+
+### Packaging
+
+- Synchronized the CMake, Python and vcpkg versions at `2.0.4`.
+
 ## [2.0.3] - 2026-11-21
 
 ### Fixed

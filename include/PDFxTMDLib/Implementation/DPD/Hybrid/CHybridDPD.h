@@ -7,6 +7,7 @@
 
 namespace PDFxTMD
 {
+namespace detail { struct PDFMetadata; }
 
 /**
  * @brief Collinear DPD backed by a neural implicit grid and sparse exact overrides.
@@ -26,6 +27,7 @@ class CHybridDPD
     static constexpr const char *FormatName = "PDFxTMD-DPDH1";
 
     CHybridDPD(const std::string &pdfSetName, int setMember);
+    CHybridDPD(const detail::PDFMetadata &metadata, int setMember);
     CHybridDPD(const CHybridDPD &) noexcept = default;
     CHybridDPD &operator=(const CHybridDPD &) noexcept = default;
     CHybridDPD(CHybridDPD &&) noexcept = default;

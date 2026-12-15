@@ -5,11 +5,14 @@
 
 namespace PDFxTMD
 {
+struct YamlStandardTMDInfo;
+
 
 class CDefaultLHAPDFFileReader : public IReader<CDefaultLHAPDFFileReader>
 {
   public:
     void read(const std::string &pdfName, int setNumber);
+    void readGrid(const std::string &path, const YamlStandardTMDInfo &info);
     DefaultAllFlavorShape getData() const;
     std::vector<double> getValues(PhaseSpaceComponent comp) const;
     std::pair<double, double> getBoundaryValues(PhaseSpaceComponent comp) const;

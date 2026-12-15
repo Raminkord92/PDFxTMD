@@ -18,6 +18,12 @@ class CContinuationExtrapolator
   public:
     void setInterpolator(const Interpolator *interpolator)
     {
+        // getValues returns a vector by value. Extract the six knots once
+        // whenever the interpolator is bound, including after copies and moves.
+        const auto *reader = interpolator->getReader();
+        const auto &xs = reader->getValues(PhaseSpaceComponent::X);
+        const auto &qs = reader->getValues(PhaseSpaceComponent::Q2);
+        m_edges = {xs.at(0), xs.at(1), xs.back(), qs.at(0), qs.at(qs.size() - 2), qs.back()};
         m_interpolator = interpolator;
     }
     void extrapolate(double x, double q2, std::array<double, DEFAULT_TOTAL_PDFS> &output) const
@@ -27,21 +33,7 @@ class CContinuationExtrapolator
         // of the extrapolation used in the MSTW standalone code
         // (and LHAPDFv5 when using MSTW sets), G. Watt, October
         // 2014.
-        auto *reader = m_interpolator->getReader();
-        const auto &xVals_ = reader->getValues(PhaseSpaceComponent::X);
-        const auto &q2Vals_ = reader->getValues(PhaseSpaceComponent::Q2);
-        const size_t nxknots = xVals_.size();   // total number of x knots (all
-                                                // subgrids)
-        const size_t nq2knots = q2Vals_.size(); // total number of q2 knots (all
-                                                // subgrids)
-
-        const double xMin = xVals_.at(0);           // first x knot
-        const double xMin1 = xVals_.at(1);          // second x knot
-        const double xMax = xVals_.at(nxknots - 1); // last x knot
-
-        const double q2Min = q2Vals_.at(0);             // first q2 knot
-        const double q2Max1 = q2Vals_.at(nq2knots - 2); // second-last q2 knot
-        const double q2Max = q2Vals_.at(nq2knots - 1);  // last q2 knot
+        const auto &[xMin, xMin1, xMax, q2Min, q2Max1, q2Max] = m_edges;
 
         double fxMin = 0, fxMin1 = 0, fq2Max = 0, fq2Max1 = 0, fq2Min = 0, fq2Min1 = 0, xpdf = 0,
                anom = 0;
@@ -152,20 +144,7 @@ class CContinuationExtrapolator
         // of the extrapolation used in the MSTW standalone code
         // (and LHAPDFv5 when using MSTW sets), G. Watt, October
         // 2014.
-        auto *reader = m_interpolator->getReader();
-        const auto &xVals_ = reader->getValues(PhaseSpaceComponent::X);
-        const auto &q2Vals_ = reader->getValues(PhaseSpaceComponent::Q2);
-        const size_t nxknots = xVals_.size();       // total number of x knots (all
-                                                    // subgrids)
-        const size_t nq2knots = q2Vals_.size();     // total number of q2 knots (all
-                                                    // subgrids)
-        const double xMin = xVals_.at(0);           // first x knot
-        const double xMin1 = xVals_.at(1);          // second x knot
-        const double xMax = xVals_.at(nxknots - 1); // last x knot
-
-        const double q2Min = q2Vals_.at(0);             // first q2 knot
-        const double q2Max1 = q2Vals_.at(nq2knots - 2); // second-last q2 knot
-        const double q2Max = q2Vals_.at(nq2knots - 1);  // last q2 knot
+        const auto &[xMin, xMin1, xMax, q2Min, q2Max1, q2Max] = m_edges;
 
         double fxMin, fxMin1, fq2Max, fq2Max1, fq2Min, fq2Min1, xpdf, anom;
 
@@ -265,6 +244,11 @@ class CContinuationExtrapolator
     }
 
   private:
+    struct Edges
+    {
+        double xMin, xMin1, xMax, q2Min, q2Max1, q2Max;
+    };
+    Edges m_edges{};
     const Interpolator *m_interpolator = nullptr;
 };
 } // namespace PDFxTMD

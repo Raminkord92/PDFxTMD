@@ -56,14 +56,22 @@ void TDefaultLHAPDF_TMDReader::read(const std::string &pdfName, int setNumber)
     {
         throw FileLoadException("Unable to find info file of PDF set " + pdfName);
     }
-    std::ifstream file(*filePathPair.first);
+    readGrid(*filePathPair.first, {});
+}
+
+void TDefaultLHAPDF_TMDReader::readGrid(
+    const std::string &path, const YamlStandardTMDInfo &)
+{
+    std::ifstream file(path);
     if (!file.is_open())
     {
-        throw PDFxTMD::FileLoadException("Unable to open file: " + *filePathPair.first);
+        throw PDFxTMD::FileLoadException("Unable to open file: " + path);
     }
 
     std::string line;
-    DefaultAllFlavorTMDShape data_;
+    m_pdfShape = DefaultAllFlavorTMDShape{};
+    m_blockNumber = 0;
+    m_blockLine = 0;
     m_pdfShape.x_vec.reserve(51);
     m_pdfShape.mu2_vec.reserve(51);
     m_pdfShape.kt2_vec.reserve(51);
@@ -93,14 +101,14 @@ void TDefaultLHAPDF_TMDReader::read(const std::string &pdfName, int setNumber)
         m_blockLine++;
     }
 
-    for (auto partonFlavor : standardPartonFlavors)
+    if (m_pdfShape._pids.empty())
+        throw InvalidFormatException("Invalid TMD grid header");
+    const size_t count = m_pdfShape.x_vec.size() * m_pdfShape.kt2_vec.size() *
+                         m_pdfShape.mu2_vec.size();
+    for (int pid : m_pdfShape._pids)
     {
-        if (m_pdfShape.grids[partonFlavor].size() == 0)
-        {
-            m_pdfShape.grids[partonFlavor].resize(
-                m_pdfShape.x_vec.size() * m_pdfShape.kt2_vec.size() * m_pdfShape.mu2_vec.size(),
-                0.);
-        }
+        if (m_pdfShape.grids.at(static_cast<PartonFlavor>(pid)).size() != count)
+            throw InvalidFormatException("TMD grid contains an incomplete flavor table");
     }
     m_pdfShape.finalizeXKt2P2();
     m_xMinMax = {m_pdfShape.x_vec.front(), m_pdfShape.x_vec.back()};
@@ -118,8 +126,9 @@ void TDefaultLHAPDF_TMDReader::readXKnots(NumParser &parser, DefaultAllFlavorTMD
     double value;
     while (parser.hasMore())
     {
-        if (parser >> value)
-            data.x_vec.emplace_back(value);
+        if (!(parser >> value))
+            throw std::runtime_error("Invalid grid knot");
+        data.x_vec.emplace_back(value);
     }
 
     if (data.x_vec.empty())
@@ -133,8 +142,9 @@ void TDefaultLHAPDF_TMDReader::readQ2Knots(NumParser &parser, DefaultAllFlavorTM
     double value;
     while (parser.hasMore())
     {
-        if (parser >> value)
-            data.mu2_vec.emplace_back(value * value);
+        if (!(parser >> value))
+            throw std::runtime_error("Invalid grid knot");
+        data.mu2_vec.emplace_back(value * value);
     }
 
     if (data.mu2_vec.empty())
@@ -147,8 +157,9 @@ void TDefaultLHAPDF_TMDReader::readKt2Knots(NumParser &parser, DefaultAllFlavorT
     double value;
     while (parser.hasMore())
     {
-        if (parser >> value)
-            data.kt2_vec.emplace_back(value * value);
+        if (!(parser >> value))
+            throw std::runtime_error("Invalid grid knot");
+        data.kt2_vec.emplace_back(value * value);
     }
 
     if (data.kt2_vec.empty())
@@ -162,20 +173,17 @@ void TDefaultLHAPDF_TMDReader::readParticleIds(NumParser &parser, DefaultAllFlav
     int id;
     while (parser.hasMore())
     {
-        if (parser >> id)
-        {
-            if (std::find(data._pids.begin(), data._pids.end(), id) == data._pids.end())
-            {
-                data._pids.emplace_back(id);
-            }
-        }
+        if (!(parser >> id))
+            throw std::runtime_error("Invalid particle ID");
+        if (std::find(data._pids.begin(), data._pids.end(), id) == data._pids.end())
+            data._pids.emplace_back(id);
     }
 
     if (data._pids.empty())
     {
         throw std::runtime_error("No particle IDs found in grid");
     }
-    size_t gridSize = data.x_vec.size() * data.mu2_vec.size();
+    size_t gridSize = data.x_vec.size() * data.kt2_vec.size() * data.mu2_vec.size();
     for (const auto &flavor : data._pids)
     {
         data.grids[static_cast<PartonFlavor>(flavor)].reserve(
@@ -190,10 +198,9 @@ void TDefaultLHAPDF_TMDReader::readValues(NumParser &parser, DefaultAllFlavorTMD
     {
         for (auto flavor : data._pids)
         {
-            if (parser >> value)
-            {
-                data.grids[static_cast<PartonFlavor>(flavor)].push_back(value);
-            }
+            if (!(parser >> value))
+                throw std::runtime_error("Invalid or incomplete flavor row");
+            data.grids[static_cast<PartonFlavor>(flavor)].push_back(value);
         }
     }
 }

@@ -9,10 +9,13 @@
 
 namespace PDFxTMD
 {
+struct YamlStandardTMDInfo;
+
 class TDefaultAllFlavorReader : public IReader<TDefaultAllFlavorReader>
 {
   public:
     void read(const std::string &pdfName, int setNumber);
+    void readGrid(const std::string &path, const YamlStandardTMDInfo &info);
     DefaultAllFlavorTMDShape getData() const;
     std::pair<double, double> getBoundaryValues(PhaseSpaceComponent comp) const;
 

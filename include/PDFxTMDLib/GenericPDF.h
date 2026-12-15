@@ -1,5 +1,5 @@
 #pragma once
-#include "PDFxTMDLib/Common/ConfigWrapper.h"
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include "PDFxTMDLib/Common/Exception.h"
 #include "PDFxTMDLib/Common/PDFUtils.h"
 #include "PDFxTMDLib/Common/PartonUtils.h"
@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace PDFxTMD
@@ -82,6 +83,16 @@ template <> struct DefaultPDFImplementations<CollinearDPDTag>
 };
 #endif
 
+namespace detail
+{
+// Third-party readers that only implement read(name, member) keep that API.
+template <class Reader, class = void> struct HasGridReader : std::false_type {};
+template <class Reader>
+struct HasGridReader<Reader, std::void_t<decltype(std::declval<Reader &>().readGrid(
+    std::declval<const std::string &>(), std::declval<const YamlStandardTMDInfo &>()))>>
+    : std::true_type {};
+} // namespace detail
+
 template <typename Tag, typename Reader = typename DefaultPDFImplementations<Tag>::Reader,
           typename Interpolator = typename DefaultPDFImplementations<Tag>::Interpolator,
           typename Extrapolator = typename DefaultPDFImplementations<Tag>::Extrapolator>
@@ -89,10 +100,18 @@ class GenericPDF
 {
   public:
     GenericPDF(const std::string &pdfName, int setNumber)
-        : m_pdfName(pdfName), m_setNumber(setNumber)
+        : GenericPDF(detail::PDFMetadata(pdfName), setNumber)
     {
-        loadStandardInfo();
-        loadData();
+    }
+
+    GenericPDF(const detail::PDFMetadata &metadata, int setNumber)
+        : m_pdfName(metadata.name), m_setNumber(setNumber), m_stdInfo(metadata.standard)
+    {
+        if constexpr (detail::HasGridReader<Reader>::value)
+            m_reader.readGrid(metadata.memberPath(setNumber), m_stdInfo);
+        else
+            m_reader.read(m_pdfName, m_setNumber);
+        initializeInterpolation();
     }
     ~GenericPDF() = default;
     /**
@@ -293,27 +312,8 @@ class GenericPDF
     }
 
   private:
-    void loadStandardInfo()
+    void initializeInterpolation()
     {
-        auto infoPathPair = StandardInfoFilePath(m_pdfName);
-        if (infoPathPair.second != ErrorType::None)
-            throw FileLoadException("Unable to find info file of PDF set " + m_pdfName);
-        if constexpr (std::is_same_v<Tag, TMDPDFTag> || std::is_same_v<Tag, CollinearPDFTag> ||
-                      std::is_same_v<Tag, CollinearDPDTag>)
-        {
-            auto pdfStandardInfo = YamlStandardPDFInfoReader(*infoPathPair.first);
-            if (pdfStandardInfo.second != ErrorType::None || !pdfStandardInfo.first.has_value())
-                throw InvalidFormatException("Invalid standard info file " + *infoPathPair.first);
-            m_stdInfo = *pdfStandardInfo.first;
-        }
-        else
-        {
-            static_assert(!std::is_same_v<Tag, Tag>, "Unsupported Tag");
-        }
-    }
-    void loadData()
-    {
-        m_reader.read(m_pdfName, m_setNumber);
         m_interpolator.initialize(&m_reader);
         if constexpr (std::is_same_v<Tag, CollinearPDFTag>)
         {

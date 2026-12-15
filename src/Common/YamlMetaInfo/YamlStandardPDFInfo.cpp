@@ -1,3 +1,4 @@
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include <PDFxTMDLib/Common/Logger.h>
 #include <PDFxTMDLib/Common/YamlMetaInfo/YamlStandardPDFInfo.h>
 #include <iostream>
@@ -7,15 +8,19 @@ namespace PDFxTMD
 std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoReader(
     const std::string &yamlInfoPath)
 {
-    ErrorType errTot = ErrorType::None;
-    ConfigWrapper ConfigWrapper;
-    YamlStandardTMDInfo output;
-    if (!ConfigWrapper.loadFromFile(yamlInfoPath, ConfigWrapper::Format::YAML))
-    {
+    ConfigWrapper config;
+    if (!config.loadFromFile(yamlInfoPath, ConfigWrapper::Format::YAML))
         return {std::nullopt, ErrorType::FILE_NOT_FOUND};
-    }
+    return detail::parseStandard(config);
+}
+
+std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> detail::parseStandard(
+    const ConfigWrapper &config)
+{
+    ErrorType errTot = ErrorType::None;
+    YamlStandardTMDInfo output;
     //////OrderQCD
-    auto [orderQCD, errorOrderQCD] = ConfigWrapper.get<int>("OrderQCD");
+    auto [orderQCD, errorOrderQCD] = config.get<int>("OrderQCD");
     if (errorOrderQCD != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] OrderQCD not "
@@ -25,7 +30,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.orderQCD = static_cast<OrderQCD>(*orderQCD);
     //////OrderQCD
-    auto [SetDesc, errorSetDesc] = ConfigWrapper.get<std::string>("SetDesc");
+    auto [SetDesc, errorSetDesc] = config.get<std::string>("SetDesc");
     if (errorSetDesc != ErrorType::None)
     {
         std::cout << "[PDFxTMD][YamlStandardPDFInfoReader] Format is not "
@@ -35,7 +40,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.SetDesc = *SetDesc;
     //////OrderQCD
-    auto [format, errorFormat] = ConfigWrapper.get<std::string>("Format");
+    auto [format, errorFormat] = config.get<std::string>("Format");
     if (errorFormat != ErrorType::None)
     {
         std::cout << "[PDFxTMD][YamlStandardPDFInfoReader] Format is not "
@@ -45,7 +50,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.Format = *format;
     //////NumMembers
-    auto [NumMembers, errorNumMembers] = ConfigWrapper.get<int>("NumMembers");
+    auto [NumMembers, errorNumMembers] = config.get<int>("NumMembers");
     if (errorNumMembers != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] NumMembers is not "
@@ -55,7 +60,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.NumMembers = *NumMembers;
     //////flavors
-    auto [Flavors, errorFlavors] = ConfigWrapper.get<std::vector<int>>("Flavors");
+    auto [Flavors, errorFlavors] = config.get<std::vector<int>>("Flavors");
     if (errorFlavors != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] Flavors is not "
@@ -65,7 +70,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.Flavors = *Flavors;
     //////xMin
-    auto [XMin, errorXMin] = ConfigWrapper.get<double>("XMin");
+    auto [XMin, errorXMin] = config.get<double>("XMin");
     if (errorXMin != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] XMin is not found "
@@ -75,7 +80,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.XMin = *XMin;
     //////XMax
-    auto [XMax, errorXMax] = ConfigWrapper.get<double>("XMax");
+    auto [XMax, errorXMax] = config.get<double>("XMax");
     if (errorXMax != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] XMax is not found "
@@ -86,7 +91,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     output.XMax = *XMax;
 
     //////QMin
-    auto [QMin, errorQMin] = ConfigWrapper.get<double>("QMin");
+    auto [QMin, errorQMin] = config.get<double>("QMin");
     if (errorQMin != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] QMin is not found "
@@ -96,7 +101,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     }
     output.QMin = *QMin;
     //////QMax
-    auto [QMax, errorQMax] = ConfigWrapper.get<double>("QMax");
+    auto [QMax, errorQMax] = config.get<double>("QMax");
     if (errorQMax != ErrorType::None)
     {
         PDFxTMDLOG << "[PDFxTMD][YamlInfoReader] QMax is not found "
@@ -105,7 +110,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
         return {std::nullopt, errorQMax};
     }
     output.QMax = *QMax;
-    auto [TMDScheme, errorTMDScheme] = ConfigWrapper.get<std::string>("TMDScheme");
+    auto [TMDScheme, errorTMDScheme] = config.get<std::string>("TMDScheme");
     if (errorTMDScheme != ErrorType::None)
     {
         output.TMDScheme.clear();
@@ -113,7 +118,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     else
         output.TMDScheme = *TMDScheme;
     //////KtMin
-    auto [KtMin, errorKtMin] = ConfigWrapper.get<double>("KtMin");
+    auto [KtMin, errorKtMin] = config.get<double>("KtMin");
     if (errorKtMin != ErrorType::None)
     {
         output.KtMin = -1;
@@ -121,7 +126,7 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
     else
         output.KtMin = *KtMin;
     //////KtMax
-    auto [KtMax, errorKtMax] = ConfigWrapper.get<double>("KtMax");
+    auto [KtMax, errorKtMax] = config.get<double>("KtMax");
     if (errorKtMax != ErrorType::None)
     {
         output.KtMax = -1;
@@ -130,18 +135,18 @@ std::pair<std::optional<YamlStandardTMDInfo>, ErrorType> YamlStandardPDFInfoRead
         output.KtMax = *KtMax;
 
     //////SetIndex
-    auto [SetIndex, errorSetIndex] = ConfigWrapper.get<int>("SetIndex");
+    auto [SetIndex, errorSetIndex] = config.get<int>("SetIndex");
     if (errorSetIndex == ErrorType::None)
     {
         output.lhapdfID = *SetIndex;
     }
     auto [HybridCacheCapacity, errorHybridCacheCapacity] =
-        ConfigWrapper.get<unsigned long long>("HybridCacheCapacity");
+        config.get<unsigned long long>("HybridCacheCapacity");
     if (errorHybridCacheCapacity == ErrorType::None)
     {
         output.HybridCacheCapacity = static_cast<std::size_t>(*HybridCacheCapacity);
     }
-    auto [HybridThreads, errorHybridThreads] = ConfigWrapper.get<int>("HybridThreads");
+    auto [HybridThreads, errorHybridThreads] = config.get<int>("HybridThreads");
     if (errorHybridThreads == ErrorType::None)
     {
         output.HybridThreads = *HybridThreads;

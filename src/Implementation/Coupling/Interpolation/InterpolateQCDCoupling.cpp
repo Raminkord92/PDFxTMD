@@ -27,6 +27,10 @@ void InterpolateQCDCoupling::setup_grids()
     if (m_mu2_vec.size() != m_alsphasVec_vec.size())
         throw MetadataError("AlphaS value and Q interpolation arrays are differently sized");
 
+    if (m_mu2_vec.empty() || !std::is_sorted(m_mu2_vec.begin(), m_mu2_vec.end()) ||
+        m_mu2_vec.front() <= 0.0)
+        throw MetadataError("AlphaS requires a nonempty, ordered grid of positive scales");
+
     // Walk along the Q2 vector, making subgrids at each boundary
     double prevQ2 = m_mu2_vec.front();
     std::vector<double> q2s, as;
@@ -94,12 +98,14 @@ double InterpolateQCDCoupling::AlphaQCDMu2(double q2)
         // flavor threshold into account
         double dlogq2, dlogas;
         unsigned int next_point = 1;
-        while (m_mu2_vec[0] == m_mu2_vec[next_point])
-            next_point++;
+        while (next_point < m_mu2_vec.size() && m_mu2_vec[0] == m_mu2_vec[next_point])
+            ++next_point;
+        if (next_point == m_mu2_vec.size())
+            return m_alsphasVec_vec.front();
         dlogq2 = log10(m_mu2_vec[next_point] / m_mu2_vec[0]);
         dlogas = log10(m_alsphasVec_vec[next_point] / m_alsphasVec_vec[0]);
         const double loggrad = dlogas / dlogq2;
-        return m_alsphasVec_vec[0] * pow(q2 / m_alsphasVec_vec[0], loggrad);
+        return m_alsphasVec_vec[0] * std::pow(q2 / m_mu2_vec[0], loggrad);
     }
 
     if (q2 > m_mu2_vec.back())
@@ -108,6 +114,12 @@ double InterpolateQCDCoupling::AlphaQCDMu2(double q2)
     // Retrieve the appropriate subgrid
     auto it = --(_knotarrays.upper_bound(q2));
     const AlphaSArray &arr = it->second;
+
+    // A threshold can leave a subgrid too short for a central derivative.
+    if (arr.q2s().size() == 1)
+        return arr.alphas().front();
+    if (arr.q2s().size() == 2)
+        return arr.alphas()[0] + (std::log(q2) - arr.logq2s()[0]) * arr.ddlogq_forward(0);
 
     // Get the Q/alpha_s index on this array which is *below* this Q point
     const size_t i = arr.iq2below(q2);

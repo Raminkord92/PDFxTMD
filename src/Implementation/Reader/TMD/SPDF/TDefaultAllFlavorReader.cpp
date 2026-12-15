@@ -1,3 +1,4 @@
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include "PDFxTMDLib/Implementation/Reader/TMD/SPDF/TDefaultAllFlavorReader.h"
 #include "PDFxTMDLib/Common/Exception.h"
 #include "PDFxTMDLib/Common/PartonUtils.h"
@@ -33,26 +34,13 @@ std::pair<double, double> TDefaultAllFlavorReader::getBoundaryValues(PhaseSpaceC
 }
 void TDefaultAllFlavorReader::read(const std::string &pdfName, int setNumber)
 {
-    auto filePathPair = StandardPDFSetPath(pdfName, setNumber);
-    if (filePathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("PDF set " + pdfName + " not found!");
-    }
+    const detail::PDFMetadata metadata(pdfName);
+    readGrid(metadata.memberPath(setNumber), metadata.standard);
+}
 
-    auto infoPathPair = StandardInfoFilePath(pdfName);
-    if (infoPathPair.second != ErrorType::None)
-    {
-        throw FileLoadException("Unable to find info file of PDF set " + pdfName);
-    }
-
-    auto updfStandardInfo = YamlStandardPDFInfoReader(*infoPathPair.first);
-    if (updfStandardInfo.second != ErrorType::None)
-    {
-        throw InvalidFormatException("File " + *infoPathPair.first +
-                                     " is not a standard info UPDF file");
-    }
-
-    YamlStandardTMDInfo standardUPDFInfo = *updfStandardInfo.first;
+void TDefaultAllFlavorReader::readGrid(
+    const std::string &path, const YamlStandardTMDInfo &standardUPDFInfo)
+{
     bool isSchemeSupported = false;
     bool isFormatSupported = false;
     if (standardUPDFInfo.TMDScheme == "PB TMD-EW")
@@ -77,12 +65,13 @@ void TDefaultAllFlavorReader::read(const std::string &pdfName, int setNumber)
     {
         throw NotSupportError("Format " + standardUPDFInfo.Format + " is currently not supported!");
     }
-    std::ifstream file(*filePathPair.first);
+    std::ifstream file(path);
     if (!file.is_open())
     {
-        throw PDFxTMD::FileLoadException("Unable to open file: " + *filePathPair.first);
+        throw PDFxTMD::FileLoadException("Unable to open file: " + path);
     }
 
+    m_updfShape = DefaultAllFlavorTMDShape{};
     // Read header lines
     std::string headerInfo[4];
     for (auto &line : headerInfo)
@@ -108,22 +97,15 @@ void TDefaultAllFlavorReader::read(const std::string &pdfName, int setNumber)
     m_updfShape.grids[PartonFlavor::d].reserve(1000);
     m_updfShape.grids[PartonFlavor::u].reserve(1000);
 
-    while (file >> log_x >> log_q2 >> log_p >> tbar >> bbar >> cbar >> sbar >> ubar >> dbar >> g >>
-           d >> u >> s >> c >> b >> t >> photon)
+    while (file >> std::ws && !file.eof())
     {
-        if (standardUPDFInfo.TMDScheme == "PB TMD-EW")
-        {
-            file >> z0 >> wplus >> wminus >> higgs;
-        }
-        else
-        {
-        }
-        if (log_x == 0 || log_q2 == 0 || log_p == 0)
-        {
-            throw InvalidFormatException("Invalid data file, log(x), log(q2), and log(p) "
-                                         "cannot be 0");
-        }
+        if (!(file >> log_x >> log_q2 >> log_p >> tbar >> bbar >> cbar >> sbar >> ubar >>
+              dbar >> g >> d >> u >> s >> c >> b >> t >> photon))
+            throw InvalidFormatException("Invalid or incomplete TMD row");
+        if (standardUPDFInfo.TMDScheme == "PB TMD-EW" && !(file >> z0 >> wplus >> wminus >> higgs))
+            throw InvalidFormatException("Invalid or incomplete TMD-EW row");
 
+        // A zero logarithm is valid: it represents a coordinate of one.
         // Store unique log values
         log_xSet.insert(log_x);
         log_q2Set.insert(log_q2);
@@ -153,6 +135,10 @@ void TDefaultAllFlavorReader::read(const std::string &pdfName, int setNumber)
             m_updfShape.grids[PartonFlavor::higgs].push_back(higgs);
         }
     }
+
+    if (log_xSet.empty() || m_updfShape.grids.at(PartonFlavor::g).size() !=
+                                log_xSet.size() * log_q2Set.size() * log_pSet.size())
+        throw InvalidFormatException("Empty or incomplete TMD grid");
 
     m_updfShape.log_x_vec.assign(log_xSet.begin(), log_xSet.end());
     m_updfShape.log_kt2_vec.assign(log_q2Set.begin(), log_q2Set.end());

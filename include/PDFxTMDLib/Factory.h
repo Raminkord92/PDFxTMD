@@ -25,6 +25,7 @@ class CouplingFactory
      * @return IQCDCoupling The newly created IQCDCoupling object
      */
     IQCDCoupling mkCoupling(const std::string &pdfSetName);
+    IQCDCoupling fromConfig(const ConfigWrapper &config);
 
   private:
     std::string m_pdfSetName;
@@ -60,6 +61,7 @@ class GenericTMDFactory
      * @return ITMD The newly created ITMD object
      */
     ITMD mkTMD(const std::string &pdfSetName, int setMember);
+    ITMD fromMetadata(const detail::PDFMetadata &metadata, int setMember);
 };
 /**
  * @brief Factory class for creating collinear PDF objects
@@ -93,6 +95,7 @@ class GenericCPDFFactory
      * @return ICPDF The newly created ICPDF object
      */
     ICPDF mkCPDF(const std::string &pdfSetName, int setMember);
+    ICPDF fromMetadata(const detail::PDFMetadata &metadata, int setMember);
 };
 
 /** @brief Factory for collinear double-parton distributions. */

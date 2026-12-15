@@ -1,3 +1,4 @@
+#include "PDFxTMDLib/Common/YamlMetaInfo/PDFMetadata.h"
 #include <PDFxTMDLib/Common/ConfigWrapper.h>
 #include <PDFxTMDLib/Common/Exception.h>
 #include <PDFxTMDLib/Common/StringUtils.h>
@@ -9,35 +10,39 @@ namespace PDFxTMD
 std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
     const std::string &yamlInfoPath)
 {
-    ConfigWrapper ConfigWrapper;
-    YamlCouplingInfo output;
-    if (!ConfigWrapper.loadFromFile(yamlInfoPath, ConfigWrapper::Format::YAML))
-    {
+    ConfigWrapper config;
+    if (!config.loadFromFile(yamlInfoPath, ConfigWrapper::Format::YAML))
         return {std::nullopt, ErrorType::FILE_NOT_FOUND};
-    }
-    auto [mu_vec, mu_vecError] = ConfigWrapper.get<std::vector<double>>("AlphaS_Qs");
+    return detail::parseCoupling(config);
+}
+
+std::pair<std::optional<YamlCouplingInfo>, ErrorType> detail::parseCoupling(
+    const ConfigWrapper &config)
+{
+    YamlCouplingInfo output;
+    auto [mu_vec, mu_vecError] = config.get<std::vector<double>>("AlphaS_Qs");
     if (mu_vecError == ErrorType::None)
     {
         output.mu_vec = std::move(*mu_vec);
     }
-    auto [alphas_vec, alphas_vecError] = ConfigWrapper.get<std::vector<double>>("AlphaS_Vals");
+    auto [alphas_vec, alphas_vecError] = config.get<std::vector<double>>("AlphaS_Vals");
     if (alphas_vecError == ErrorType::None)
     {
         output.alphas_vec = std::move(*alphas_vec);
     }
 
     auto [AlphaS_ThresholdDown, AlphaS_ThresholdDownError] =
-        ConfigWrapper.get<double>("AlphaS_ThresholdDown");
+        config.get<double>("AlphaS_ThresholdDown");
     auto [AlphaS_ThresholdUp, AlphaS_ThresholdUpError] =
-        ConfigWrapper.get<double>("AlphaS_ThresholdUp");
+        config.get<double>("AlphaS_ThresholdUp");
     auto [AlphaS_ThresholdStrange, AlphaS_ThresholdStrangeError] =
-        ConfigWrapper.get<double>("AlphaS_ThresholdStrange");
+        config.get<double>("AlphaS_ThresholdStrange");
     auto [AlphaS_ThresholdCharm, AlphaS_ThresholdCharmError] =
-        ConfigWrapper.get<double>("AlphaS_ThresholdCharm");
+        config.get<double>("AlphaS_ThresholdCharm");
     auto [AlphaS_ThresholdBottom, AlphaS_ThresholdBottomError] =
-        ConfigWrapper.get<double>("AlphaS_ThresholdBottom");
+        config.get<double>("AlphaS_ThresholdBottom");
     auto [AlphaS_ThresholdTop, AlphaS_ThresholdTopError] =
-        ConfigWrapper.get<double>("AlphaS_ThresholdTop");
+        config.get<double>("AlphaS_ThresholdTop");
     if (all(AlphaS_ThresholdDownError == ErrorType::None,
             AlphaS_ThresholdUpError == ErrorType::None,
             AlphaS_ThresholdStrangeError == ErrorType::None,
@@ -52,12 +57,12 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
         output.quarkThreshhold[PartonFlavor::b] = *AlphaS_ThresholdBottom;
         output.quarkThreshhold[PartonFlavor::t] = *AlphaS_ThresholdTop;
     }
-    auto [ThresholdDown, ThresholdDownError] = ConfigWrapper.get<double>("ThresholdDown");
-    auto [ThresholdUp, ThresholdUpError] = ConfigWrapper.get<double>("ThresholdUp");
-    auto [ThresholdStrange, ThresholdStrangeError] = ConfigWrapper.get<double>("ThresholdStrange");
-    auto [ThresholdCharm, ThresholdCharmError] = ConfigWrapper.get<double>("ThresholdCharm");
-    auto [ThresholdBottom, ThresholdBottomError] = ConfigWrapper.get<double>("ThresholdBottom");
-    auto [ThresholdTop, ThresholdTopError] = ConfigWrapper.get<double>("ThresholdTop");
+    auto [ThresholdDown, ThresholdDownError] = config.get<double>("ThresholdDown");
+    auto [ThresholdUp, ThresholdUpError] = config.get<double>("ThresholdUp");
+    auto [ThresholdStrange, ThresholdStrangeError] = config.get<double>("ThresholdStrange");
+    auto [ThresholdCharm, ThresholdCharmError] = config.get<double>("ThresholdCharm");
+    auto [ThresholdBottom, ThresholdBottomError] = config.get<double>("ThresholdBottom");
+    auto [ThresholdTop, ThresholdTopError] = config.get<double>("ThresholdTop");
 
     if (all(ThresholdDownError == ErrorType::None, ThresholdUpError == ErrorType::None,
             ThresholdStrangeError == ErrorType::None, ThresholdCharmError == ErrorType::None,
@@ -72,12 +77,12 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
     }
 
     bool isMasssObtained = false;
-    auto [AlphaS_MDown, AlphaS_MDownError] = ConfigWrapper.get<double>("AlphaS_MDown");
-    auto [AlphaS_MUp, AlphaS_MUpError] = ConfigWrapper.get<double>("AlphaS_MUp");
-    auto [AlphaS_MStrange, AlphaS_MStrangeError] = ConfigWrapper.get<double>("AlphaS_MStrange");
-    auto [AlphaS_MCharm, AlphaS_MCharmError] = ConfigWrapper.get<double>("AlphaS_MCharm");
-    auto [AlphaS_MBottom, AlphaS_MBottomError] = ConfigWrapper.get<double>("AlphaS_MBottom");
-    auto [AlphaS_MTop, AlphaS_MTopError] = ConfigWrapper.get<double>("AlphaS_MTop");
+    auto [AlphaS_MDown, AlphaS_MDownError] = config.get<double>("AlphaS_MDown");
+    auto [AlphaS_MUp, AlphaS_MUpError] = config.get<double>("AlphaS_MUp");
+    auto [AlphaS_MStrange, AlphaS_MStrangeError] = config.get<double>("AlphaS_MStrange");
+    auto [AlphaS_MCharm, AlphaS_MCharmError] = config.get<double>("AlphaS_MCharm");
+    auto [AlphaS_MBottom, AlphaS_MBottomError] = config.get<double>("AlphaS_MBottom");
+    auto [AlphaS_MTop, AlphaS_MTopError] = config.get<double>("AlphaS_MTop");
     if (all(AlphaS_MDownError == ErrorType::None, AlphaS_MUpError == ErrorType::None,
             AlphaS_MStrangeError == ErrorType::None, AlphaS_MCharmError == ErrorType::None,
             AlphaS_MBottomError == ErrorType::None, AlphaS_MTopError == ErrorType::None))
@@ -93,12 +98,12 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
 
     if (!isMasssObtained)
     {
-        auto [MDown, MDownError] = ConfigWrapper.get<double>("MDown");
-        auto [MUp, MUpError] = ConfigWrapper.get<double>("MUp");
-        auto [MStrange, MStrangeError] = ConfigWrapper.get<double>("MStrange");
-        auto [MCharm, MCharmError] = ConfigWrapper.get<double>("MCharm");
-        auto [MBottom, MBottomError] = ConfigWrapper.get<double>("MBottom");
-        auto [MTop, MTopError] = ConfigWrapper.get<double>("MTop");
+        auto [MDown, MDownError] = config.get<double>("MDown");
+        auto [MUp, MUpError] = config.get<double>("MUp");
+        auto [MStrange, MStrangeError] = config.get<double>("MStrange");
+        auto [MCharm, MCharmError] = config.get<double>("MCharm");
+        auto [MBottom, MBottomError] = config.get<double>("MBottom");
+        auto [MTop, MTopError] = config.get<double>("MTop");
         if (all(MDownError == ErrorType::None, MUpError == ErrorType::None,
                 MStrangeError == ErrorType::None, MCharmError == ErrorType::None,
                 MBottomError == ErrorType::None, MTopError == ErrorType::None))
@@ -126,7 +131,7 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
     bool isFlavorSchemeObtained = false;
     std::string flavorScheme = "";
     auto [AlphaS_FlavorScheme, AlphaS_FlavorSchemeError] =
-        ConfigWrapper.get<std::string>("AlphaS_FlavorScheme");
+        config.get<std::string>("AlphaS_FlavorScheme");
     if (AlphaS_FlavorSchemeError == ErrorType::None)
     {
         flavorScheme = ToLower(*AlphaS_FlavorScheme);
@@ -134,7 +139,7 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
     }
     if (!isFlavorSchemeObtained)
     {
-        auto [FlavorScheme, FlavorSchemeError] = ConfigWrapper.get<std::string>("FlavorScheme");
+        auto [FlavorScheme, FlavorSchemeError] = config.get<std::string>("FlavorScheme");
         if (FlavorSchemeError == ErrorType::None && FlavorScheme.has_value())
         {
             flavorScheme = ToLower(*FlavorScheme);
@@ -144,7 +149,7 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
 
     bool isNumFlavorsObtained = false;
     int numFlavors = DEFULT_NUM_FLAVORS;
-    auto [AlphaS_NumFlavors, AlphaS_NumFlavorsError] = ConfigWrapper.get<int>("AlphaS_NumFlavors");
+    auto [AlphaS_NumFlavors, AlphaS_NumFlavorsError] = config.get<int>("AlphaS_NumFlavors");
     if (AlphaS_NumFlavorsError == ErrorType::None)
     {
         numFlavors = *AlphaS_NumFlavors;
@@ -152,7 +157,7 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
     }
     if (!isNumFlavorsObtained)
     {
-        auto [NumFlavors, NumFlavorsError] = ConfigWrapper.get<int>("NumFlavors");
+        auto [NumFlavors, NumFlavorsError] = config.get<int>("NumFlavors");
         if (NumFlavorsError == ErrorType::None && NumFlavors.has_value())
         {
             numFlavors = *NumFlavors;
@@ -172,18 +177,18 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
         (flavorScheme == "variable" ? AlphasFlavorScheme::variable : AlphasFlavorScheme::fixed);
     output.AlphaS_NumFlavors = numFlavors;
 
-    auto [MassZ, MassZError] = ConfigWrapper.get<double>("MZ");
+    auto [MassZ, MassZError] = config.get<double>("MZ");
     if (MassZError == ErrorType::None)
     {
         output.MZ = *MassZ;
     }
 
-    auto [AlphaS_OrderQCD, AlphaS_OrderQCDError] = ConfigWrapper.get<int>("AlphaS_OrderQCD");
+    auto [AlphaS_OrderQCD, AlphaS_OrderQCDError] = config.get<int>("AlphaS_OrderQCD");
     if (AlphaS_OrderQCDError == ErrorType::None)
     {
         output.alphasOrder = (OrderQCD)*AlphaS_OrderQCD;
     }
-    auto [AlphaS_Type, AlphaS_TypeError] = ConfigWrapper.get<std::string>("AlphaS_Type");
+    auto [AlphaS_Type, AlphaS_TypeError] = config.get<std::string>("AlphaS_Type");
     if (AlphaS_TypeError == ErrorType::None)
     {
         if (AlphaS_Type == "ipol")
@@ -198,17 +203,17 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
         else if (AlphaS_Type == "analytic")
         {
             output.alphaCalcMethod = AlphasType::analytic;
-            auto [alphasLambda3, alphasLambda3Error] = ConfigWrapper.get<double>("AlphaS_Lambda3");
+            auto [alphasLambda3, alphasLambda3Error] = config.get<double>("AlphaS_Lambda3");
             if (alphasLambda3Error == ErrorType::None)
             {
                 output.alphasLambda3 = *alphasLambda3;
             }
-            auto [alphasLambda4, alphasLambda4Error] = ConfigWrapper.get<double>("AlphaS_Lambda4");
+            auto [alphasLambda4, alphasLambda4Error] = config.get<double>("AlphaS_Lambda4");
             if (alphasLambda4Error == ErrorType::None)
             {
                 output.alphasLambda4 = *alphasLambda4;
             }
-            auto [alphasLambda5, alphasLambda5Error] = ConfigWrapper.get<double>("AlphaS_Lambda5");
+            auto [alphasLambda5, alphasLambda5Error] = config.get<double>("AlphaS_Lambda5");
             if (alphasLambda5Error == ErrorType::None)
             {
                 output.alphasLambda5 = *alphasLambda5;
@@ -224,19 +229,19 @@ std::pair<std::optional<YamlCouplingInfo>, ErrorType> YamlCouplingInfoReader(
         {
             output.alphaCalcMethod = AlphasType::ode;
             auto [AlphaS_MassReference, AlphaS_MassReferenceError] =
-                ConfigWrapper.get<double>("AlphaS_MassReference");
+                config.get<double>("AlphaS_MassReference");
             if (AlphaS_MassReferenceError == ErrorType::None)
             {
                 output.AlphaS_MassReference = *AlphaS_MassReference;
             }
             auto [AlphaS_Reference, AlphaS_ReferenceError] =
-                ConfigWrapper.get<double>("AlphaS_Reference");
+                config.get<double>("AlphaS_Reference");
             if (AlphaS_ReferenceError == ErrorType::None)
             {
                 output.AlphaS_Reference = *AlphaS_Reference;
             }
 
-            auto [AlphaS_MZ, AlphaS_MZError] = ConfigWrapper.get<double>("AlphaS_MZ");
+            auto [AlphaS_MZ, AlphaS_MZError] = config.get<double>("AlphaS_MZ");
             if (AlphaS_MZError == ErrorType::None)
             {
                 output.AlphaS_MZ = *AlphaS_MZ;

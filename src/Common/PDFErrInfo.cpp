@@ -1,4 +1,5 @@
 #include <PDFxTMDLib/Common/PDFErrInfo.h>
+#include <PDFxTMDLib/Common/Exception.h>
 
 namespace PDFxTMD
 {
@@ -20,7 +21,7 @@ size_t PDFErrInfo::nmemPar() const
     size_t rtn = 0;
     for (size_t i = 1; i < qparts.size(); ++i)
     {
-        for (size_t j = 1; j < qparts[i].size(); ++j)
+        for (size_t j = 0; j < qparts[i].size(); ++j)
         {
             rtn += qparts[i][j].second;
         }
@@ -46,6 +47,8 @@ PDFErrInfo PDFErrInfo::CalculateErrorInfo(const YamlErrorInfo &yamlErrInfo)
 
     // Loop over the quadrature parts, separated by +  signs, after extracting the core part
     std::vector<std::string> quadstrs = split(yamlErrInfo.ErrorType, '+');
+    if (quadstrs.empty() || quadstrs.front().empty())
+        throw MetadataError("Missing core error type");
     qparts.reserve(quadstrs.size());
     qparts.push_back({{quadstrs[0], 0}});
     size_t nmempar = 0;
@@ -70,6 +73,8 @@ PDFErrInfo PDFErrInfo::CalculateErrorInfo(const YamlErrorInfo &yamlErrInfo)
     }
 
     // Finally, compute and set the size of the core errors
+    if (nmempar > yamlErrInfo.errorSize)
+        throw MetadataError("Parameter variations exceed the number of error members");
     qparts[0][0].second = yamlErrInfo.errorSize - nmempar;
 
     return PDFErrInfo(qparts, yamlErrInfo.ErrorConfLevel, yamlErrInfo.ErrorType);

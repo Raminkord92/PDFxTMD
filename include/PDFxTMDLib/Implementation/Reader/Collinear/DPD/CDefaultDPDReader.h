@@ -6,10 +6,13 @@
 
 namespace PDFxTMD
 {
+struct YamlStandardTMDInfo;
+
 class CDefaultDPDReader : public IReader<CDefaultDPDReader>
 {
   public:
     void read(const std::string &pdfName, int setNumber);
+    void readGrid(const std::string &path, const YamlStandardTMDInfo &info);
     UnEqualScaleGridData getData() const;
     std::vector<double> getValues(PhaseSpaceComponent comp) const;
     std::pair<double, double> getBoundaryValues(PhaseSpaceComponent comp) const;

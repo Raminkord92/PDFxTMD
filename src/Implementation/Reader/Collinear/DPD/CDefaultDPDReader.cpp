@@ -66,10 +66,16 @@ void CDefaultDPDReader::read(const std::string &pdfName, int setNumber)
     {
         throw FileLoadException("Unable to find info file of PDF set " + pdfName);
     }
-    std::ifstream file(*filePathPair.first, std::ios::binary);
+    readGrid(*filePathPair.first, {});
+}
+
+void CDefaultDPDReader::readGrid(
+    const std::string &path, const YamlStandardTMDInfo &)
+{
+    std::ifstream file(path, std::ios::binary);
     if (!file.is_open())
     {
-        throw FileLoadException("Unable to open file: " + *filePathPair.first);
+        throw FileLoadException("Unable to open file: " + path);
     }
 
     m_gridData = UnEqualScaleGridData{};
